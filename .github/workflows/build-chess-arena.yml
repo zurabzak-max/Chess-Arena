@@ -1,5 +1,6 @@
 
 
+
 name: CHESS ARENA - Android APK
 
 on:
@@ -14,11 +15,11 @@ permissions:
 
 jobs:
   build:
-    name: Build CHESS ARENA APK
+    name: Build Chess Arena
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout project
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -27,39 +28,96 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Find project folder
+      - name: Extract project ZIP if present
         shell: bash
         run: |
-          if [ -f "app/src/main/assets/chess.html" ]; then
-            DIR="."
-          elif [ -f "Chess-Arena-Android/app/src/main/assets/chess.html" ]; then
-            DIR="Chess-Arena-Android"
+          mkdir -p "$RUNNER_TEMP/chess-project"
+
+          ZIP=$(find . -maxdepth 3 -type f \
+            -iname 'Chess-Arena-Project-v5.zip' \
+            -print -quit)
+
+          if [ -n "$ZIP" ]; then
+            echo "Found project ZIP: $ZIP"
+            unzip -q "$ZIP" -d "$RUNNER_TEMP/chess-project"
           else
-            echo "ERROR: chess.html not found!"
-            find . -name chess.html
+            echo "No project ZIP found. Checking repository files."
+          fi
+
+      - name: Find Android project
+        shell: bash
+        run: |
+          ROOT="$GITHUB_WORKSPACE"
+
+          if [ -f "$RUNNER_TEMP/chess-project/Chess-Arena-Android/settings.gradle.kts" ]; then
+            ROOT="$RUNNER_TEMP/chess-project"
+          fi
+
+          PROJECT=""
+
+          for DIR in "$ROOT" "$ROOT/Chess-Arena-Android"; do
+            if [ -f "$DIR/settings.gradle.kts" ] && \
+               [ -f "$DIR/app/build.gradle.kts" ] && \
+               [ -f "$DIR/app/src/main/assets/chess.html" ]; then
+              PROJECT="$DIR"
+              break
+            fi
+          done
+
+          if [ -z "$PROJECT" ]; then
+            HTML=$(find "$ROOT" -type f \
+              -path '*/app/src/main/assets/chess.html' \
+              -print -quit)
+
+            if [ -n "$HTML" ]; then
+              PROJECT="${HTML%/app/src/main/assets/chess.html}"
+            fi
+          fi
+
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: Android project not found."
+            echo "Repository files:"
+            find "$GITHUB_WORKSPACE" -maxdepth 5 -type f | head -200
             exit 1
           fi
 
-          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
-          echo "Project found in: $DIR"
+          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
+          echo "Project found: $PROJECT"
+
+      - name: Verify project
+        shell: bash
+        run: |
+          test -f "$PROJECT_DIR/settings.gradle.kts"
+          test -f "$PROJECT_DIR/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/src/main/assets/chess.html"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          echo "All required project files found!"
 
       - name: Download Three.js
         shell: bash
         run: |
-          mkdir -p "$PROJECT_DIR/app/src/main/assets"
           curl -fL \
             https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js \
             -o "$PROJECT_DIR/app/src/main/assets/three.min.js"
 
-      - name: Build APK
-        run: gradle -p "$PROJECT_DIR" assembleDebug --no-daemon
+      - name: Build Android APK
+        shell: bash
+        run: |
+          gradle -p "$PROJECT_DIR" assembleDebug --no-daemon
 
       - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHESS-ARENA-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          
         uses: actions/upload-artifact@v4
         with:
           name: CHESS-ARENA-APK
