@@ -4,25 +4,35 @@ name: CHESS ARENA - Android APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main, master]
     paths:
-      - '**.zip'
+      - 'Chess-Arena-Project-v7.zip'
       - '.github/workflows/build-chess-arena.yml'
-      - 'app/**'
-      - 'Chess-Arena-Android/**'
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Chess Arena APK
+    name: Build CHESS ARENA APK
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify uploaded project ZIP
+        run: |
+          test -f Chess-Arena-Project-v7.zip || {
+            echo "ERROR: Chess-Arena-Project-v7.zip not found in repository root"
+            exit 1
+          }
+
+      - name: Extract exact CHESS ARENA v7 project
+        run: |
+          mkdir -p project
+          unzip -q Chess-Arena-Project-v7.zip -d project
+          test -f project/Chess-Arena-Android/app/src/main/assets/chess.html
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/project/Chess-Arena-Android" >> "$GITHUB_ENV"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -30,124 +40,32 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find and extract Android ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p "$RUNNER_TEMP/chess-extracted"
-
-          FOUND=""
-
-          while IFS= read -r -d '' FILE; do
-            echo "Checking archive: $FILE"
-
-            if unzip -tq "$FILE" >/dev/null 2>&1; then
-              if unzip -Z1 "$FILE" | grep -qE '(^|/)settings\.gradle\.kts$' &&
-                 unzip -Z1 "$FILE" | grep -qE '(^|/)app/build\.gradle\.kts$'; then
-                FOUND="$FILE"
-                break
-              fi
-            fi
-          done < <(find "$GITHUB_WORKSPACE" \
-            -type f -iname '*.zip' -print0)
-
-          if [ -n "$FOUND" ]; then
-            echo "Android archive found: $FOUND"
-            unzip -q "$FOUND" -d "$RUNNER_TEMP/chess-extracted"
-          else
-            echo "No suitable Android ZIP found."
-          fi
-
-      - name: Locate and verify Android project
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          PROJECT=""
-
-          for ROOT in \
-            "$RUNNER_TEMP/chess-extracted" \
-            "$GITHUB_WORKSPACE"
-          do
-            while IFS= read -r -d '' SETTINGS; do
-              DIR="$(dirname "$SETTINGS")"
-
-              if [ -f "$DIR/app/build.gradle.kts" ] &&
-                 [ -f "$DIR/app/src/main/AndroidManifest.xml" ] &&
-                 [ -f "$DIR/app/src/main/java/com/chessarena/app/MainActivity.kt" ] &&
-                 [ -f "$DIR/app/src/main/assets/chess.html" ]; then
-                PROJECT="$DIR"
-                break 2
-              fi
-            done < <(find "$ROOT" -type f \
-              -name settings.gradle.kts -print0)
-          done
-
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: Complete Android project not found."
-            echo "Files available in repository:"
-            find "$GITHUB_WORKSPACE" -maxdepth 6 -type f | head -250
-            echo "Files available in extracted archives:"
-            find "$RUNNER_TEMP/chess-extracted" \
-              -maxdepth 6 -type f | head -250
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
-          echo "Android project verified: $PROJECT"
-
-      - name: Set up Gradle
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Verify build configuration
-        shell: bash
+      - name: Set Android SDK path
         run: |
-          set -euo pipefail
-          cd "$PROJECT_DIR"
-
-          test -f settings.gradle.kts
-          test -f build.gradle.kts
-          test -f app/build.gradle.kts
-          test -f app/src/main/assets/chess.html
-          test -f app/src/main/AndroidManifest.xml
-
-          echo "All project files verified."
-
-      - name: Build Android APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle -p "$PROJECT_DIR" \
-            assembleDebug \
-            --no-daemon \
-            --stacktrace
-
-      - name: Verify APK
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -s "$APK" ]; then
-            echo "APK missing or empty!"
-            find "$PROJECT_DIR/app/build/outputs" -type f
-            exit 1
+          echo "sdk.dir=$ANDROID_HOME" > "$PROJECT_DIR/local.properties"
+          if [ -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml" ]; then
+            sed -i 's/android:label="NothingGram Chess"/android:label="CHESS ARENA"/g' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
           fi
 
-          echo "APK successfully created."
-          ls -lh "$APK"
+      - name: Bundle three.js for offline 3D
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o app/src/main/assets/three.min.js
 
-      - name: Upload APK
+      - name: Build CHESS ARENA
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload CHESS ARENA APK
         uses: actions/upload-artifact@v4
         with:
           name: CHESS-ARENA-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: project/Chess-Arena-Android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 7
           
-
-
+          
