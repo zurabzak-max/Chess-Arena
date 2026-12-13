@@ -6,7 +6,7 @@ on:
   push:
     branches: [main, master]
     paths:
-      - 'Chess-Arena-Project-v7.zip'
+      - 'Chess-Arena-Project-v8.zip'
       - '.github/workflows/build-chess-arena.yml'
 
 permissions:
@@ -20,17 +20,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify uploaded project ZIP
+      - name: Verify uploaded v8 project ZIP
         run: |
-          test -f Chess-Arena-Project-v7.zip || {
-            echo "ERROR: Chess-Arena-Project-v7.zip not found in repository root"
+          test -f Chess-Arena-Project-v8.zip || {
+            echo "ERROR: Chess-Arena-Project-v8.zip not found in repository root"
             exit 1
           }
 
-      - name: Extract exact CHESS ARENA v7 project
+      - name: Extract exact CHESS ARENA v8 project
         run: |
           mkdir -p project
-          unzip -q Chess-Arena-Project-v7.zip -d project
+          unzip -q Chess-Arena-Project-v8.zip -d project
           test -f project/Chess-Arena-Android/app/src/main/assets/chess.html
           echo "PROJECT_DIR=$GITHUB_WORKSPACE/project/Chess-Arena-Android" >> "$GITHUB_ENV"
 
@@ -45,12 +45,11 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Set Android SDK path
+      - name: Fix app name and Android SDK path
         run: |
           echo "sdk.dir=$ANDROID_HOME" > "$PROJECT_DIR/local.properties"
-          if [ -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml" ]; then
-            sed -i 's/android:label="NothingGram Chess"/android:label="CHESS ARENA"/g' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-          fi
+          sed -i 's/android:label="NothingGram Chess"/android:label="CHESS ARENA"/g' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          grep -q 'android:label="CHESS ARENA"' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
       - name: Bundle three.js for offline 3D
         working-directory: ${{ env.PROJECT_DIR }}
@@ -67,5 +66,4 @@ jobs:
           name: CHESS-ARENA-APK
           path: project/Chess-Arena-Android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
           
